@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>ÆTERNA — Eje Temporal Navegable</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300&family=Space+Mono:wght@400;700&display=swap');
+
+/* ══════════════════════════════════════════
+   TOKENS
+══════════════════════════════════════════ */
+:root {
+  --bg:        #06060a;
+  --surface:   #0b0b12;
+  --surface2:  #0f0f1a;
+  --border:    #181828;
+  --border2:   #222238;
+  --gold:      #c9a84c;
+  --gold-dim:  rgba(201,168,76,0.15);
+  --red:       #e87060;
+  --blue:      #5ba0d0;
+  --green:     #2e8b57;
+  --purple:    #7b4fa6;
+  --purple2:   #a97dd4;
+  --text:      #e8e4d9;
+  --muted:     #555568;
+  --muted2:    #7a7a92;
+}
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background:var(--bg); color:var(--text);
+  font-family:'Space Mono',monospace;
+  height:100vh; display:flex; flex-direction:column; overflow:hidden;
+}
+
+/* ══════════════════════════════════════════
+   LOADING / ERROR SCREEN
+══════════════════════════════════════════ */
+#loading {
+  position:fixed; inset:0; background:var(--bg);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  z-index:9999; gap:20px; transition:opacity 0.4s;
+}
+#loading.hidden { opacity:0; pointer-events:none; }
+.ld-logo { font-family:'Cormorant Garamond',serif; font-size:2.8rem; font-weight:300; letter-spacing:0.5em; color:var(--gold); }
+.ld-bar-wrap { width:220px; height:2px; background:var(--border2); }
+.ld-bar { height:100%; background:var(--gold); width:0; transition:width 0.4s ease; }
+.ld-text { font-size:0.58rem; color:var(--muted); letter-spacing:0.2em; text-align:center; max-width:360px; line-height:1.7; }
+.ld-error {
+  display:none; flex-direction:column; align-items:center; gap:16px;
+  text-align:center; max-width:400px;
+}
+.ld-error-icon { font-size:2rem; }
+.ld-error-title { font-family:'Cormorant Garamond',serif; font-size:1.4rem; color:var(--red); }
+.ld-error-body  { font-size:0.62rem; color:var(--muted2); line-height:1.85; letter-spacing:0.03em; }
+.ld-error-code  {
+  background:var(--surface2); border:1px solid var(--border2);
+  padding:10px 18px; font-size:0.7rem; color:var(--gold);
+  letter-spacing:0.05em; line-height:1.9; text-align:left; width:100%;
+}
+
+/* ══════════════════════════════════════════
+   HEADER
+══════════════════════════════════════════ */
+header {
+  display:flex; align-items:center;
+  border-bottom:1px solid var(--border);
+  background:rgba(6,6,10,0.98);
+  z-index:20; flex-shrink:0; height:52px;
+}
+.logo-block {
+  display:flex; align-items:center; gap:14px;
+  padding:0 24px; border-right:1px solid var(--border);
+  height:100%; flex-shrink:0;
+}
+.logo { font-family:'Cormorant Garamond',serif; font-size:1.6rem; font-weight:300; letter-spacing:0.35em; color:var(--gold); line-height:1; }
+.logo-sub { font-size:0.55rem; color:var(--muted); letter-spacing:0.18em; text-transform:uppercase; margin-top:2px; }
+
+#era-tabs { display:flex; height:100%; flex-shrink:0; }
+.era-tab {
+  display:flex; flex-direction:column; justify-content:center;
+  padding:0 22px; border-right:1px solid var(--border);
+  cursor:pointer; transition:background 0.2s; position:relative; min-width:158px;
+}
+.era-tab:hover { background:rgba(255,255,255,0.03); }
+.era-tab.active { background:var(--gold-dim); }
+.era-tab.active::after { content:''; position:absolute; bottom:0; left:0; right:0; height:2px; background:var(--gold); }
+.era-year { font-size:0.6rem; color:var(--gold); letter-spacing:0.15em; margin-bottom:2px; }
+.era-name { font-size:0.56rem; color:var(--muted2); letter-spacing:0.05em; white-space:nowrap; }
+.era-tab.active .era-name { color:var(--text); }
+
+.header-right { display:flex; align-items:center; gap:8px; margin-left:auto; padding:0 16px; height:100%; }
+
+/* search */
+#search-wrap { position:relative; display:flex; align-items:center; }
+#search-input {
+  background:var(--surface2); border:1px solid var(--border2); color:var(--text);
+  font-family:'Space Mono',monospace; font-size:0.6rem; padding:5px 10px 5px 26px;
+  width:180px; outline:none; letter-spacing:0.04em; transition:border-color 0.2s;
+}
+#search-input:focus { border-color:var(--gold); }
+#search-input::placeholder { color:var(--muted); }
+.search-icon { position:absolute; left:7px; color:var(--muted); font-size:0.72rem; pointer-events:none; }
+#search-results {
+  position:absolute; top:calc(100% + 4px); left:0; width:256px;
+  background:var(--surface2); border:1px solid var(--border2);
+  z-index:200; display:none; max-height:240px; overflow-y:auto;
+}
+#search-results::-webkit-scrollbar { width:3px; }
+#search-results::-webkit-scrollbar-thumb { background:var(--border2); }
+.sr-item { padding:7px 12px; cursor:pointer; border-bottom:1px solid var(--border); transition:background 0.15s; display:flex; align-items:center; gap:8px; }
+.sr-item:hover { background:rgba(201,168,76,0.07); }
+.sr-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+.sr-name { font-size:0.6rem; color:var(--text); }
+.sr-type { font-size:0.53rem; color:var(--muted); margin-top:1px; }
+
+/* buttons */
+.btn {
+  background:transparent; border:1px solid var(--border2); color:var(--muted2);
+  padding:5px 12px; cursor:pointer; font-family:'Space Mono',monospace;
+  font-size:0.58rem; transition:all 0.2s; letter-spacing:0.06em;
+  white-space:nowrap; height:30px; display:flex; align-items:center; gap:5px;
+}
+.btn:hover  { border-color:var(--gold); color:var(--gold); }
+.btn.active { border-color:var(--gold); color:var(--gold); background:var(--gold-dim); }
+.btn.cross-btn { border-color:var(--purple); color:var(--purple); }
+.btn.cross-btn:hover, .btn.cross-btn.active { background:rgba(123,79,166,0.15); color:var(--purple2); border-color:var(--purple2); }
+
+/* CHALLENGE BUTTON — special */
+#btn-challenge {
+  border-color:#4a3f6b; color:#9070c8;
+  background:rgba(74,63,107,0.12);
+  position:relative; overflow:hidden;
+}
+#btn-challenge:hover { border-color:var(--purple2); color:var(--purple2); background:rgba(123,79,166,0.18); }
+#btn-challenge.active {
+  border-color:var(--purple2); color:#d4aaff;
+  background:rgba(123,79,166,0.28);
+  box-shadow:0 0 18px rgba(123,79,166,0.35);
+  animation:chbtn-pulse 2s ease-in-out infinite;
+}
+@keyframes chbtn-pulse {
+  0%,100% { box-shadow:0 0 14px rgba(123,79,166,0.3); }
+  50%      { box-shadow:0 0 28px rgba(169,125,212,0.55); }
+}
+
+/* ══════════════════════════════════════════
+   LEGEND BAR
+══════════════════════════════════════════ */
+.legend-bar {
+  display:flex; align-items:center;
+  border-bottom:1px solid var(--border); background:var(--surface);
+  height:30px; flex-shrink:0; padding:0 20px; gap:18px;
+  transition:opacity 0.4s;
+}
+.legend-bar.dimmed { opacity:0.35; }
+.leg { display:flex; align-items:center; gap:5px; font-size:0.56rem; color:var(--muted2); }
+.leg-dot { width:8px; height:8px; border-radius:50%; }
+.leg-sep { width:1px; height:14px; background:var(--border2); margin:0 2px; }
+
+/* ══════════════════════════════════════════
+   MAIN LAYOUT
+══════════════════════════════════════════ */
+main { display:flex; flex:1; overflow:hidden; }
+
+#canvas-wrapper {
+  flex:1; position:relative; overflow:hidden; cursor:grab;
+  transition:background 0.5s;
+}
+#canvas-wrapper.grabbing { cursor:grabbing; }
+#canvas-wrapper.challenge-mode { background:radial-gradient(ellipse at 50% 50%, #0e0a1a 0%, #06060a 70%); }
+canvas { position:absolute; top:0; left:0; }
+
+/* sim badge */
+#sim-badge {
+  position:absolute; bottom:12px; left:12px;
+  font-size:0.5rem; color:var(--muted); letter-spacing:0.1em;
+  display:flex; align-items:center; gap:6px; pointer-events:none; opacity:0.7;
+  transition:opacity 0.3s;
+}
+.sim-dot { width:6px; height:6px; border-radius:50%; background:var(--gold); transition:background 0.5s; }
+.sim-dot.cool { background:var(--muted); }
+
+/* ══════════════════════════════════════════
+   SIDE PANEL
+══════════════════════════════════════════ */
+#panel {
+  width:310px; border-left:1px solid var(--border);
+  background:var(--surface); display:flex; flex-direction:column;
+  overflow:hidden; flex-shrink:0; transition:border-color 0.4s;
+}
+#panel.challenge-active { border-color:rgba(123,79,166,0.6); }
+
+.panel-head {
+  padding:10px 16px; border-bottom:1px solid var(--border);
+  font-size:0.55rem; color:var(--muted); letter-spacing:0.18em;
+  text-transform:uppercase; display:flex; justify-content:space-between; align-items:center;
+  flex-shrink:0;
+}
+.era-badge { font-size:0.52rem; padding:2px 7px; border:1px solid var(--border2); color:var(--gold); letter-spacing:0.1em; }
+
+#detail { flex:1; overflow-y:auto; padding:16px; font-size:0.7rem; line-height:1.6; }
+#detail::-webkit-scrollbar { width:3px; }
+#detail::-webkit-scrollbar-thumb { background:var(--border2); }
+
+/* detail content classes */
+.d-empty {
+  color:var(--muted); text-align:center; padding-top:50px;
+  font-family:'Cormorant Garamond',serif; font-size:1.05rem; font-style:italic;
+  letter-spacing:0.05em; line-height:1.8;
+}
+.d-empty small { display:block; font-family:'Space Mono',monospace; font-size:0.5rem; margin-top:12px; color:var(--muted); font-style:normal; letter-spacing:0.12em; }
+.d-badge { font-size:0.54rem; letter-spacing:0.2em; text-transform:uppercase; margin-bottom:8px; padding:2px 8px; display:inline-block; }
+.badge-Event     { background:rgba(176,58,46,0.18);  color:#e87060; border:1px solid rgba(176,58,46,0.35); }
+.badge-Character { background:rgba(201,168,76,0.12); color:#c9a84c; border:1px solid rgba(201,168,76,0.35); }
+.badge-Invention { background:rgba(46,107,158,0.18); color:#5ba0d0; border:1px solid rgba(46,107,158,0.35); }
+.d-title { font-family:'Cormorant Garamond',serif; font-size:1.15rem; font-weight:600; color:var(--text); margin-bottom:8px; line-height:1.3; }
+.d-date  { color:var(--gold); font-size:0.62rem; margin-bottom:4px; }
+.d-loc   { color:var(--muted2); font-size:0.6rem; margin-bottom:10px; }
+.d-desc  { font-family:'Cormorant Garamond',serif; font-size:0.88rem; color:#a8a29e; line-height:1.65; margin-bottom:12px; }
+.d-cats  { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:10px; }
+.cat-tag { font-size:0.52rem; padding:2px 6px; border:1px solid var(--border2); color:var(--muted2); letter-spacing:0.08em; }
+.score-row { display:flex; align-items:center; gap:8px; font-size:0.57rem; color:var(--muted); margin-bottom:14px; }
+.score-bar  { flex:1; height:2px; background:var(--border2); }
+.score-fill { height:100%; background:var(--gold); }
+.d-section { margin-top:12px; }
+.d-section-head { font-size:0.52rem; letter-spacing:0.18em; color:var(--muted); text-transform:uppercase; padding-bottom:5px; border-bottom:1px solid var(--border); margin-bottom:6px; }
+.rel-card { padding:6px 8px; border-left:2px solid var(--border2); margin-bottom:5px; cursor:pointer; transition:border-color 0.15s, background 0.15s; }
+.rel-card:hover { border-color:var(--gold); background:rgba(201,168,76,0.04); }
+.rel-card.xera { border-color:rgba(123,79,166,0.5); }
+.rel-card.xera:hover { border-color:var(--purple2); }
+.rel-type { font-size:0.55rem; color:var(--gold); margin-bottom:2px; letter-spacing:0.06em; }
+.rel-type.xc { color:var(--purple2); }
+.rel-name { font-size:0.65rem; color:var(--text); }
+.rel-desc { font-size:0.57rem; color:var(--muted2); margin-top:2px; line-height:1.45; }
+.pin-hint { font-size:0.5rem; color:var(--muted); letter-spacing:0.08em; margin-top:6px; font-style:italic; }
+
+/* ══════════════════════════════════════════
+   GAME / CHALLENGE PANEL
+══════════════════════════════════════════ */
+#game-panel {
+  display:none; flex-direction:column; height:100%;
+  background:var(--surface); border-left:1px solid rgba(123,79,166,0.6);
+  width:310px; flex-shrink:0; overflow:hidden;
+  animation:gpanel-in 0.35s ease forwards;
+}
+@keyframes gpanel-in { from { opacity:0; transform:translateX(20px); } to { opacity:1; transform:translateX(0); } }
+#game-panel.visible { display:flex; }
+
+.gp-head {
+  padding:10px 16px; border-bottom:1px solid rgba(123,79,166,0.4);
+  display:flex; justify-content:space-between; align-items:center; flex-shrink:0;
+}
+.gp-title { font-size:0.58rem; letter-spacing:0.18em; color:var(--purple2); text-transform:uppercase; display:flex; align-items:center; gap:6px; }
+.gp-close { background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:0.9rem; padding:2px 6px; transition:color 0.2s; }
+.gp-close:hover { color:var(--red); }
+
+.gp-score-bar {
+  display:flex; justify-content:space-between; align-items:center;
+  padding:8px 16px; border-bottom:1px solid var(--border); flex-shrink:0;
+  font-size:0.58rem; color:var(--muted2);
+}
+.gp-score-num { font-size:1.1rem; font-family:'Cormorant Garamond',serif; color:var(--gold); font-weight:600; }
+.gp-streak { display:flex; align-items:center; gap:4px; }
+.streak-pip { width:8px; height:8px; border-radius:50%; background:var(--border2); transition:background 0.3s, box-shadow 0.3s; }
+.streak-pip.lit { background:var(--purple2); box-shadow:0 0 6px var(--purple2); }
+
+.gp-body { flex:1; overflow-y:auto; padding:16px; }
+.gp-body::-webkit-scrollbar { width:3px; }
+.gp-body::-webkit-scrollbar-thumb { background:rgba(123,79,166,0.4); }
+
+.gp-nodes-row {
+  display:flex; align-items:center; justify-content:center;
+  gap:10px; margin-bottom:18px; flex-wrap:wrap;
+}
+.gp-node-chip {
+  padding:5px 10px; font-size:0.6rem; letter-spacing:0.06em;
+  border-radius:2px; line-height:1.3; text-align:center; max-width:120px;
+}
+.chip-Event     { background:rgba(232,112,96,0.15); border:1px solid rgba(232,112,96,0.4); color:#e87060; }
+.chip-Character { background:rgba(201,168,76,0.12); border:1px solid rgba(201,168,76,0.4); color:#c9a84c; }
+.chip-Invention { background:rgba(91,160,208,0.15); border:1px solid rgba(91,160,208,0.4); color:#5ba0d0; }
+.gp-connector { font-size:1rem; color:var(--border2); flex-shrink:0; }
+.gp-connector.glowing { color:var(--purple2); text-shadow:0 0 12px var(--purple2); }
+
+.gp-question {
+  font-family:'Cormorant Garamond',serif; font-size:1rem; font-style:italic;
+  color:var(--text); line-height:1.55; margin-bottom:16px; text-align:center;
+}
+
+.gp-options { display:flex; flex-direction:column; gap:8px; margin-bottom:16px; }
+
+.gp-option {
+  background:transparent; border:1px solid var(--border2); color:var(--text);
+  padding:10px 14px; cursor:pointer; font-family:'Cormorant Garamond',serif;
+  font-size:0.88rem; line-height:1.45; text-align:left;
+  transition:all 0.2s; border-radius:2px; position:relative; overflow:hidden;
+}
+.gp-option::before {
+  content:''; position:absolute; left:0; top:0; bottom:0; width:3px;
+  background:transparent; transition:background 0.2s;
+}
+.gp-option:hover:not(:disabled) { border-color:var(--purple2); color:#e8e4d9; background:rgba(123,79,166,0.08); }
+.gp-option:hover:not(:disabled)::before { background:var(--purple2); }
+.gp-option:disabled { cursor:default; }
+.gp-option.correct  { border-color:#2e8b57 !important; background:rgba(46,139,87,0.12) !important; color:#7de0a0 !important; }
+.gp-option.correct::before  { background:#2e8b57 !important; }
+.gp-option.wrong    { border-color:rgba(176,58,46,0.5) !important; background:rgba(176,58,46,0.08) !important; color:rgba(232,112,96,0.5) !important; }
+.gp-option.correct .gp-opt-icon::before { content:'✓ '; }
+.gp-option.wrong   .gp-opt-icon::before { content:'✗ '; }
+.gp-opt-icon { font-size:0.7rem; margin-right:4px; }
+
+.gp-feedback {
+  display:none; padding:14px; border:1px solid rgba(46,139,87,0.4);
+  background:rgba(46,139,87,0.08); margin-bottom:14px;
+  animation:fb-in 0.4s ease;
+}
+.gp-feedback.wrong-fb { border-color:rgba(176,58,46,0.4); background:rgba(176,58,46,0.08); }
+@keyframes fb-in { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+.gp-fb-label { font-size:0.56rem; letter-spacing:0.15em; text-transform:uppercase; margin-bottom:6px; }
+.gp-fb-label.ok { color:#7de0a0; }
+.gp-fb-label.fail { color:#e87060; }
+.gp-fb-text {
+  font-family:'Cormorant Garamond',serif; font-size:0.9rem; color:#b0aaa8; line-height:1.65;
+}
+.gp-fb-rel { font-size:0.58rem; color:var(--gold); letter-spacing:0.06em; margin-top:8px; }
+
+.gp-actions { display:flex; gap:8px; flex-wrap:wrap; }
+.gp-btn {
+  flex:1; padding:8px 12px; cursor:pointer;
+  font-family:'Space Mono',monospace; font-size:0.58rem; letter-spacing:0.08em;
+  border:1px solid var(--border2); background:transparent; color:var(--muted2);
+  transition:all 0.2s;
+}
+.gp-btn:hover    { border-color:var(--gold); color:var(--gold); }
+.gp-btn.primary  { border-color:var(--purple2); color:var(--purple2); background:rgba(123,79,166,0.1); }
+.gp-btn.primary:hover { background:rgba(123,79,166,0.2); }
+
+/* ══════════════════════════════════════════
+   TOOLTIP
+══════════════════════════════════════════ */
+#tooltip {
+  position:absolute; background:rgba(11,11,18,0.97);
+  border:1px solid var(--border2); padding:8px 12px;
+  font-size:0.62rem; pointer-events:none; display:none;
+  z-index:100; max-width:220px; line-height:1.5;
+  box-shadow:0 4px 20px rgba(0,0,0,0.5);
+}
+#tooltip strong { color:var(--gold); display:block; margin-bottom:2px; }
+#tooltip small  { color:var(--muted2); }
+
+/* cross-era overlay */
+#cross-overlay {
+  position:absolute; top:12px; left:12px;
+  background:rgba(11,11,18,0.94); border:1px solid rgba(123,79,166,0.5);
+  padding:12px 15px; z-index:50; display:none; max-width:290px;
+  box-shadow:0 0 30px rgba(123,79,166,0.12);
+}
+#cross-overlay h3 { font-size:0.58rem; letter-spacing:0.15em; color:var(--purple2); text-transform:uppercase; margin-bottom:6px; }
+#cross-overlay p  { font-family:'Cormorant Garamond',serif; font-size:0.84rem; color:#9090aa; line-height:1.55; }
+
+/* era transition veil */
+#era-veil {
+  position:absolute; inset:0; background:var(--bg);
+  z-index:300; pointer-events:none; opacity:0; transition:opacity 0.25s;
+  display:flex; align-items:center; justify-content:center;
+}
+#era-veil.show { opacity:1; }
+.veil-text { font-family:'Cormorant Garamond',serif; font-size:2rem; font-weight:300; letter-spacing:0.4em; color:var(--gold); opacity:0.7; }
+
+/* ══════════════════════════════════════════
+   FOOTER
+══════════════════════════════════════════ */
+footer {
+  padding:6px 20px; border-top:1px solid var(--border);
+  font-size:0.53rem; color:var(--muted);
+  display:flex; justify-content:space-between; flex-shrink:0;
+  background:var(--surface); letter-spacing:0.05em;
+}
+#f-stats { color:var(--gold); }
+
+/* ══════════════════════════════════════════
+   PULSE ANIMATION (canvas-driven via JS,
+   but CSS keyframes for DOM elements)
+══════════════════════════════════════════ */
+@keyframes node-pulse {
+  0%,100% { opacity:1; }
+  50%      { opacity:0.5; }
+}
+</style>
+</head>
+<body>
+
+<!-- ░░ LOADING / ERROR ░░ -->
+<div id="loading">
+  <div class="ld-logo">ÆTERNA</div>
+  <div class="ld-bar-wrap"><div class="ld-bar" id="ld-bar"></div></div>
+  <div class="ld-text" id="ld-text">INICIALIZANDO…</div>
+
+  <div class="ld-error" id="ld-error">
+    <div class="ld-error-icon">⚠</div>
+    <div class="ld-error-title">No se pudo cargar data.json</div>
+    <div class="ld-error-body">
+      El motor ÆTERNA necesita cargar los datos históricos desde un archivo externo.<br>
+      Los navegadores bloquean estas peticiones cuando el archivo se abre directamente<br>
+      (<code>file://</code>). Necesitas un <strong>servidor local</strong>:
+    </div>
+    <div class="ld-error-code">
+      # Python 3<br>
+      python -m http.server 8000<br><br>
+      # Node / npx<br>
+      npx serve .<br><br>
+      # VS Code<br>
+      Extensión → Live Server → "Open with Live Server"
+    </div>
+    <div class="ld-error-body" style="margin-top:8px">
+      Luego abre <strong style="color:var(--gold)">http://localhost:8000</strong> en tu navegador.
+    </div>
+  </div>
+</div>
+
+<!-- ░░ HEADER ░░ -->
+<header>
+  <div class="logo-block">
+    <div>
+      <div class="logo">ÆTERNA</div>
+      <div class="logo-sub">Eje Temporal Navegable</div>
+    </div>
+  </div>
+  <div id="era-tabs"></div>
+  <div class="header-right">
+    <div id="search-wrap">
+      <span class="search-icon">⌕</span>
+      <input id="search-input" type="text" placeholder="Buscar nodo…" autocomplete="off">
+      <div id="search-results"></div>
+    </div>
+    <button class="btn active" id="btn-all"    onclick="setFilter('all')">TODO</button>
+    <button class="btn"        id="btn-causal" onclick="setFilter('causal')">CAUSAL</button>
+    <button class="btn cross-btn" id="btn-cross"  onclick="toggleCrossEra()">⟁ CROSS-ERA</button>
+    <button class="btn" id="btn-challenge" onclick="toggleChallenge()">⚡ DESAFÍO</button>
+    <button class="btn" onclick="resetView()">↺</button>
+  </div>
+</header>
+
+<!-- ░░ LEGEND ░░ -->
+<div class="legend-bar" id="legend-bar">
+  <div class="leg"><div class="leg-dot" style="background:#e87060"></div>EVENTO</div>
+  <div class="leg"><div class="leg-dot" style="background:#c9a84c"></div>PERSONAJE</div>
+  <div class="leg"><div class="leg-dot" style="background:#5ba0d0"></div>INVENTO</div>
+  <div class="leg-sep"></div>
+  <div class="leg"><svg width="24" height="6"><line x1="0" y1="3" x2="24" y2="3" stroke="#e87060" stroke-width="2" stroke-dasharray="5,2"/></svg>CAUSÓ</div>
+  <div class="leg"><svg width="24" height="6"><line x1="0" y1="3" x2="24" y2="3" stroke="#c9a84c" stroke-width="1.5"/></svg>PARTICIPÓ</div>
+  <div class="leg"><svg width="24" height="6"><line x1="0" y1="3" x2="24" y2="3" stroke="#5ba0d0" stroke-width="1.5" stroke-dasharray="3,2"/></svg>INFLUYÓ</div>
+  <div class="leg"><svg width="24" height="6"><line x1="0" y1="3" x2="24" y2="3" stroke="#2e8b57" stroke-width="1.5" stroke-dasharray="2,4"/></svg>HABILITÓ</div>
+  <div class="leg-sep"></div>
+  <div class="leg"><svg width="24" height="6"><line x1="0" y1="3" x2="24" y2="3" stroke="#a97dd4" stroke-width="2" stroke-dasharray="6,2"/></svg><span style="color:#a97dd4">CROSS-ERA</span></div>
+</div>
+
+<!-- ░░ MAIN ░░ -->
+<main>
+  <div id="canvas-wrapper">
+    <canvas id="graph"></canvas>
+    <div id="tooltip"></div>
+    <div id="cross-overlay">
+      <h3>⟁ Conexión Maestra</h3>
+      <p id="cross-text"></p>
+    </div>
+    <div id="era-veil"><div class="veil-text" id="veil-text"></div></div>
+    <div id="sim-badge"><div class="sim-dot" id="sim-dot"></div><span id="sim-label">SIMULANDO…</span></div>
+  </div>
+
+  <!-- Normal explore panel -->
+  <div id="panel">
+    <div class="panel-head">
+      <span>// NODO SELECCIONADO</span>
+      <span class="era-badge" id="era-badge">—</span>
+    </div>
+    <div id="detail">
+      <div class="d-empty">Haz clic en un nodo<br>para explorar sus conexiones<small>SCROLL→ZOOM · DRAG→PAN · SHIFT+DRAG→PIN · ⚡→DESAFÍO</small></div>
+    </div>
+  </div>
+
+  <!-- Game panel (shown instead of normal panel) -->
+  <div id="game-panel">
+    <div class="gp-head">
+      <div class="gp-title">⚡ <span>MODO DESAFÍO</span></div>
+      <button class="gp-close" onclick="exitChallenge()" title="Salir del desafío">✕</button>
+    </div>
+    <div class="gp-score-bar">
+      <div>
+        <div style="font-size:0.5rem;letter-spacing:0.12em;margin-bottom:2px">PUNTUACIÓN</div>
+        <div class="gp-score-num" id="gp-score">0</div>
+      </div>
+      <div class="gp-streak">
+        <div style="font-size:0.5rem;letter-spacing:0.12em;margin-right:4px">RACHA</div>
+        <div class="streak-pip" id="sp0"></div>
+        <div class="streak-pip" id="sp1"></div>
+        <div class="streak-pip" id="sp2"></div>
+      </div>
+      <div>
+        <div style="font-size:0.5rem;letter-spacing:0.12em;margin-bottom:2px">RONDA</div>
+        <div style="font-size:0.72rem;color:var(--text)" id="gp-round">1</div>
+      </div>
+    </div>
+    <div class="gp-body" id="gp-body">
+      <!-- injected by JS -->
+    </div>
+  </div>
+</main>
+
+<footer>
+  <span>ÆTERNA ENGINE v4.0 — d3-force · data.json · Modo Desafío</span>
+  <span id="f-stats">—</span>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script>
+'use strict';
+
+/* ══════════════════════════════════════════
+   COLOR / STYLE HELPERS
+══════════════════════════════════════════ */
+const NODE_COLOR = t => t==='Event'?'#e87060':t==='Character'?'#c9a84c':'#5ba0d0';
+const EDGE_COLOR = t => ({CAUSED:'#e87060',INFLUENCED:'#5ba0d0',PARTICIPATED_IN:'#c9a84c',CREATED:'#c9a84c',CONTEMPORARY_OF:'#c9a84c',ENABLED:'#2e8b57',PART_OF:'#444'})[t]||'#444';
+const EDGE_DASH  = t => ({CAUSED:[6,3],INFLUENCED:[3,3],ENABLED:[2,4],PART_OF:[2,5]})[t]||[];
+
+/* ══════════════════════════════════════════
+   STATE
+══════════════════════════════════════════ */
+let DB           = null;
+let currentEraKey= null;
+let currentNodes = [];
+let currentEdges = [];
+let nodeById     = {};
+let crossEra     = [];
+let filterMode   = 'all';
+let crossActive  = false;
+let selected     = null;
+
+// canvas
+const canvas  = document.getElementById('graph');
+const ctx     = canvas.getContext('2d');
+const wrapper = document.getElementById('canvas-wrapper');
+let W, H;
+let vp = {x:0,y:0,scale:1};
+
+// interaction
+let panDragging=false, panStart=null, didPan=false;
+let nodeDragging=null, nodeDragOffset=null;
+
+// d3
+let simulation=null, rafId=null;
+
+/* ──────────────────────────────────────────
+   GAME STATE
+────────────────────────────────────────── */
+let game = {
+  active:    false,
+  score:     0,
+  streak:    0,       // current consecutive correct
+  round:     0,
+  edge:      null,    // the chosen edge object
+  fromNode:  null,
+  toNode:    null,
+  answered:  false,
+  pulseT:    0,       // for animated pulse on canvas
+  pulseActive: false,
+  pulseCorrect: false,
+};
+
+/* ══════════════════════════════════════════
+   BOOT / LOAD DATA
+══════════════════════════════════════════ */
+async function boot() {
+  const bar  = document.getElementById('ld-bar');
+  const text = document.getElementById('ld-text');
+  try {
+    bar.style.width = '20%'; text.textContent = 'CARGANDO DATA.JSON…';
+    const res = await fetch('data.json');
+    if (!res.ok) throw new Error(`HTTP ${res.status} — ${res.statusText}`);
+    DB = await res.json();
+
+    bar.style.width = '70%'; text.textContent = 'CONSTRUYENDO GRAFO…';
+    crossEra = DB.cross_era || [];
+    buildEraTabs();
+    bar.style.width = '100%'; text.textContent = 'LISTO';
+    await sleep(300);
+    document.getElementById('loading').classList.add('hidden');
+    resize();
+    loadEra(Object.keys(DB.eras)[0]);
+
+  } catch(err) {
+    // ── friendly error screen ──
+    bar.style.width = '100%';
+    bar.style.background = '#b03a2e';
+    text.style.display = 'none';
+    document.getElementById('ld-error').style.display = 'flex';
+    console.error('ÆTERNA boot:', err);
+  }
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ══════════════════════════════════════════
+   ERA TABS
+══════════════════════════════════════════ */
+function buildEraTabs() {
+  const c = document.getElementById('era-tabs');
+  Object.entries(DB.eras).forEach(([key, era], i) => {
+    const tab = document.createElement('div');
+    tab.className = 'era-tab'; tab.dataset.era = key;
+    tab.innerHTML = `<div class="era-year">◈ ${era.year}</div><div class="era-name">${era.label}</div>`;
+    tab.addEventListener('click', () => { if(!game.active) switchEra(key); });
+    c.appendChild(tab);
+    document.addEventListener('keydown', e => {
+      if(document.activeElement===document.getElementById('search-input')) return;
+      if(e.key===String(i+1) && !game.active) switchEra(key);
+    });
+  });
+}
+function setActiveTab(key) {
+  document.querySelectorAll('.era-tab').forEach(t => t.classList.toggle('active', t.dataset.era===key));
+}
+
+/* ══════════════════════════════════════════
+   ERA LOAD
+══════════════════════════════════════════ */
+function loadEra(key) {
+  const era = DB.eras[key]; if(!era) return;
+  currentEraKey = key;
+
+  if(simulation){ simulation.stop(); simulation=null; }
+  cancelAnimationFrame(rafId);
+
+  currentNodes = era.nodes.map(n=>({
+    ...n,
+    radius: 26+n.score*2.4,
+    x: W/2+(Math.random()-0.5)*300,
+    y: H/2+(Math.random()-0.5)*200,
+    vx:0, vy:0, pinned:false,
+    _gameHighlight: false,
+  }));
+  currentEdges = era.edges.map(e=>({...e}));
+  nodeById = {}; currentNodes.forEach(n=>nodeById[n.id]=n);
+
+  setActiveTab(key);
+  document.getElementById('era-badge').textContent = era.year;
+  document.getElementById('f-stats').textContent =
+    `${era.statsLabel} · ${currentNodes.length} NODOS · ${currentEdges.length} RELACIONES`;
+
+  // reset UI
+  selected=null; filterMode='all'; crossActive=false;
+  document.getElementById('btn-all').classList.add('active');
+  document.getElementById('btn-causal').classList.remove('active');
+  document.getElementById('btn-cross').classList.remove('active');
+  document.getElementById('cross-overlay').style.display='none';
+  currentNodes.forEach(n=>n._crossHighlight=false);
+  resetDetail(); vp={x:0,y:0,scale:1};
+
+  startSimulation();
+}
+
+/* ══════════════════════════════════════════
+   D3-FORCE SIMULATION
+══════════════════════════════════════════ */
+function startSimulation() {
+  const linkObjs = currentEdges.map(e=>({
+    source:nodeById[e.from], target:nodeById[e.to], _edge:e
+  })).filter(l=>l.source&&l.target);
+
+  document.getElementById('sim-dot').classList.remove('cool');
+  document.getElementById('sim-label').textContent = 'SIMULANDO…';
+
+  simulation = d3.forceSimulation(currentNodes)
+    .alphaDecay(0.022).velocityDecay(0.38)
+    .force('link', d3.forceLink(linkObjs)
+      .id(n=>n.id)
+      .distance(d=>{ const t=d._edge?.type;
+        return (t==='CONTEMPORARY_OF'?165:t==='PART_OF'?100:130)+(1-(d._edge?.conf||0))*60; })
+      .strength(0.45))
+    .force('charge', d3.forceManyBody().strength(n=>-380-n.radius*12).distanceMax(500))
+    .force('collide', d3.forceCollide().radius(n=>n.radius+18).strength(0.85).iterations(2))
+    .force('center', d3.forceCenter(W/2,H/2).strength(0.04))
+    .force('x', d3.forceX(W/2).strength(0.018))
+    .force('y', d3.forceY(H/2).strength(0.018))
+    .on('tick', ()=>{ currentNodes.forEach(n=>{ if(n.pinned){n.vx=0;n.vy=0;} }); draw(); })
+    .on('end',  ()=>{ document.getElementById('sim-dot').classList.add('cool'); document.getElementById('sim-label').textContent='ESTABILIZADO'; });
+
+  (function loop(){ draw(); rafId=requestAnimationFrame(loop); })();
+}
+
+/* ══════════════════════════════════════════
+   VIEWPORT
+══════════════════════════════════════════ */
+const wts=(x,y)=>({x:x*vp.scale+vp.x, y:y*vp.scale+vp.y});
+const stw=(sx,sy)=>({x:(sx-vp.x)/vp.scale, y:(sy-vp.y)/vp.scale});
+function resize(){ W=wrapper.clientWidth; H=wrapper.clientHeight; canvas.width=W; canvas.height=H; }
+function hitTest(wx,wy){
+  const vn=getVisibleNodes();
+  for(let i=vn.length-1;i>=0;i--){
+    const n=vn[i],dx=n.x-wx,dy=n.y-wy;
+    if(Math.sqrt(dx*dx+dy*dy)<n.radius+4) return n;
+  }
+  return null;
+}
+
+/* ══════════════════════════════════════════
+   FILTER / CROSS-ERA
+══════════════════════════════════════════ */
+function getVisibleEdges(){
+  if(filterMode==='causal') return currentEdges.filter(e=>e.type==='CAUSED'||e.type==='ENABLED');
+  return currentEdges;
+}
+function getVisibleNodes(){
+  if(filterMode!=='causal') return currentNodes;
+  const ids=new Set(); getVisibleEdges().forEach(e=>{ids.add(e.from);ids.add(e.to);});
+  return currentNodes.filter(n=>ids.has(n.id));
+}
+function setFilter(mode){
+  if(game.active) return;
+  filterMode=mode;
+  document.getElementById('btn-all').classList.toggle('active',mode==='all');
+  document.getElementById('btn-causal').classList.toggle('active',mode==='causal');
+}
+function toggleCrossEra(){
+  if(game.active) return;
+  crossActive=!crossActive;
+  document.getElementById('btn-cross').classList.toggle('active',crossActive);
+  document.getElementById('cross-overlay').style.display=crossActive?'block':'none';
+  const ids=new Set();
+  if(crossActive) crossEra.forEach(cx=>{
+    if(cx.era_from===currentEraKey) ids.add(cx.from);
+    if(cx.era_to  ===currentEraKey) ids.add(cx.to);
+  });
+  currentNodes.forEach(n=>n._crossHighlight=ids.has(n.id));
+  if(crossActive){
+    const rel=crossEra.filter(cx=>cx.era_from===currentEraKey||cx.era_to===currentEraKey);
+    document.getElementById('cross-text').innerHTML=rel.length
+      ?`<strong style="color:#a97dd4;display:block;margin-bottom:4px">${rel[0].from_label} → ${rel[0].to_label}</strong>${rel[0].thesis}`
+      :'Sin conexiones cross-era en esta era.';
+  }
+}
+function getCrossForNode(id){ return crossEra.filter(cx=>cx.from===id||cx.to===id); }
+
+/* ══════════════════════════════════════════
+   DRAW
+══════════════════════════════════════════ */
+function draw(){
+  if(!ctx) return;
+  ctx.clearRect(0,0,W,H);
+
+  // grid
+  ctx.save(); ctx.strokeStyle='rgba(255,255,255,0.016)'; ctx.lineWidth=1;
+  const gs=60*vp.scale, ox=vp.x%gs, oy=vp.y%gs;
+  for(let x=ox;x<W;x+=gs){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=oy;y<H;y+=gs){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+  ctx.restore();
+
+  const visEdges=getVisibleEdges(), visNodes=getVisibleNodes();
+  const visIds=new Set(visNodes.map(n=>n.id));
+
+  // cross-era halos
+  if(crossActive) visNodes.forEach(n=>{
+    if(!n._crossHighlight) return;
+    const s=wts(n.x,n.y),r=n.radius*vp.scale; ctx.save();
+    const g=ctx.createRadialGradient(s.x,s.y,r,s.x,s.y,r*2.6);
+    g.addColorStop(0,'rgba(123,79,166,0.22)'); g.addColorStop(1,'transparent');
+    ctx.beginPath();ctx.arc(s.x,s.y,r*2.6,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();
+    ctx.strokeStyle='rgba(169,125,212,0.5)';ctx.lineWidth=1.2;ctx.setLineDash([4,4]);
+    ctx.beginPath();ctx.arc(s.x,s.y,r*1.55,0,Math.PI*2);ctx.stroke();ctx.restore();
+  });
+
+  // ── GAME: pulse ring around the two challenge nodes ──
+  if(game.active && game.fromNode && game.toNode){
+    game.pulseT = (game.pulseT||0)+0.04;
+    const pulseAlpha = game.answered
+      ? (game.pulseCorrect ? 0.9 : 0.4)
+      : 0.5 + 0.4*Math.sin(game.pulseT);
+    const pulseColor = game.answered
+      ? (game.pulseCorrect ? '#2e8b57' : '#b03a2e')
+      : '#a97dd4';
+
+    [game.fromNode, game.toNode].forEach(n=>{
+      const s=wts(n.x,n.y), r=n.radius*vp.scale;
+      ctx.save();
+      // outer glow
+      const g=ctx.createRadialGradient(s.x,s.y,r,s.x,s.y,r*3.2);
+      g.addColorStop(0, pulseColor+'55'); g.addColorStop(1,'transparent');
+      ctx.beginPath();ctx.arc(s.x,s.y,r*3.2,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();
+      // animated ring
+      ctx.globalAlpha=pulseAlpha;
+      ctx.strokeStyle=pulseColor; ctx.lineWidth=2.5; ctx.setLineDash([]);
+      ctx.beginPath();ctx.arc(s.x,s.y,r+6*vp.scale,0,Math.PI*2);ctx.stroke();
+      ctx.restore();
+    });
+
+    // illuminate the answer edge if answered correctly
+    if(game.answered && game.pulseCorrect && game.edge){
+      const fn=nodeById[game.edge.from], tn=nodeById[game.edge.to];
+      if(fn&&tn){
+        const sf=wts(fn.x,fn.y), st=wts(tn.x,tn.y);
+        const dx=st.x-sf.x, dy=st.y-sf.y, len=Math.sqrt(dx*dx+dy*dy);
+        if(len>1){
+          const ux=dx/len,uy=dy/len;
+          const x1=sf.x+ux*(fn.radius*vp.scale), y1=sf.y+uy*(fn.radius*vp.scale);
+          const x2=st.x-ux*(tn.radius*vp.scale+7), y2=st.y-uy*(tn.radius*vp.scale+7);
+          const bright=0.6+0.4*Math.sin(game.pulseT*2);
+          ctx.save(); ctx.globalAlpha=bright;
+          ctx.strokeStyle='#7de0a0'; ctx.lineWidth=3; ctx.setLineDash([]);
+          ctx.shadowColor='#2e8b57'; ctx.shadowBlur=14;
+          ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+  }
+
+  // ── EDGES ──
+  visEdges.forEach(e=>{
+    const from=nodeById[e.from],to=nodeById[e.to];
+    if(!from||!to||!visIds.has(from.id)||!visIds.has(to.id)) return;
+    const sf=wts(from.x,from.y),st=wts(to.x,to.y);
+    const isHigh=selected&&(selected.id===from.id||selected.id===to.id);
+
+    // In challenge mode: most edges heavily dimmed, correct edge glows when answered
+    let alpha;
+    if(game.active){
+      const isChEdge = game.edge && e.id===game.edge.id;
+      if(game.answered && game.pulseCorrect && isChEdge) return; // drawn separately above
+      alpha = isChEdge ? 0 : 0.06; // hide all edges except the challenge one
+    } else {
+      alpha = selected ? (isHigh?1:0.09) : 0.52;
+    }
+
+    const dx=st.x-sf.x,dy=st.y-sf.y,len=Math.sqrt(dx*dx+dy*dy);
+    if(len<1) return;
+    const ux=dx/len,uy=dy/len;
+    const fr=from.radius*vp.scale, tr2=to.radius*vp.scale;
+    const x1=sf.x+ux*fr,y1=sf.y+uy*fr;
+    const x2=st.x-ux*(tr2+7),y2=st.y-uy*(tr2+7);
+
+    ctx.save(); ctx.globalAlpha=alpha;
+    ctx.strokeStyle=EDGE_COLOR(e.type); ctx.lineWidth=isHigh?2.5:1.4;
+    ctx.setLineDash(EDGE_DASH(e.type));
+    ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+    if(e.type!=='CONTEMPORARY_OF'&&e.type!=='PART_OF'){
+      ctx.setLineDash([]);
+      ctx.beginPath();ctx.moveTo(x2,y2);
+      ctx.lineTo(x2-ux*10-uy*5,y2-uy*10+ux*5);
+      ctx.lineTo(x2-ux*10+uy*5,y2-uy*10-ux*5);
+      ctx.closePath(); ctx.fillStyle=EDGE_COLOR(e.type); ctx.fill();
+    }
+    ctx.restore();
+  });
+
+  // cross-era portal lines
+  if(crossActive){
+    crossEra.filter(cx=>cx.era_from===currentEraKey||cx.era_to===currentEraKey).forEach((cx,i)=>{
+      const nid=cx.era_from===currentEraKey?cx.from:cx.to;
+      const node=nodeById[nid]; if(!node) return;
+      const s=wts(node.x,node.y),angle=-Math.PI/4+i*0.4;
+      const r=node.radius*vp.scale,ex=s.x+Math.cos(angle)*130,ey=s.y+Math.sin(angle)*130;
+      ctx.save(); ctx.globalAlpha=0.72;
+      ctx.strokeStyle='#a97dd4';ctx.lineWidth=1.5;ctx.setLineDash([5,3]);
+      ctx.beginPath();ctx.moveTo(s.x+Math.cos(angle)*r,s.y+Math.sin(angle)*r);ctx.lineTo(ex,ey);ctx.stroke();
+      ctx.setLineDash([]);ctx.beginPath();ctx.arc(ex,ey,8,0,Math.PI*2);
+      ctx.strokeStyle='#a97dd4';ctx.lineWidth=1;ctx.stroke();
+      ctx.fillStyle='rgba(123,79,166,0.22)';ctx.fill();
+      if(vp.scale>0.4){
+        ctx.font='8px Space Mono';ctx.fillStyle='#a97dd4';ctx.textAlign='center';
+        ctx.fillText(cx.era_from===currentEraKey?'→ '+(DB.eras[cx.era_to]?.year||cx.era_to):(DB.eras[cx.era_from]?.year||cx.era_from)+' →',ex,ey+20);
+      }
+      ctx.restore();
+    });
+  }
+
+  // ── NODES ──
+  visNodes.forEach(n=>{
+    const s=wts(n.x,n.y), r=n.radius*vp.scale;
+    const isSel=selected&&selected.id===n.id;
+    const isCon=selected&&visEdges.some(e=>(e.from===selected.id&&e.to===n.id)||(e.to===selected.id&&e.from===n.id));
+
+    let alpha;
+    if(game.active){
+      const isChNode = game.fromNode&&game.toNode&&(n.id===game.fromNode.id||n.id===game.toNode.id);
+      alpha = isChNode ? 1 : 0.12;
+    } else {
+      alpha = selected?(isSel||isCon?1:0.18):1;
+    }
+
+    ctx.save(); ctx.globalAlpha=alpha;
+
+    if(isSel&&!game.active){
+      const g=ctx.createRadialGradient(s.x,s.y,r*0.4,s.x,s.y,r*3);
+      g.addColorStop(0,NODE_COLOR(n.type)+'50');g.addColorStop(1,'transparent');
+      ctx.beginPath();ctx.arc(s.x,s.y,r*3,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();
+    }
+    if(n.pinned){
+      ctx.beginPath();ctx.arc(s.x,s.y,r+5,0,Math.PI*2);
+      ctx.strokeStyle=NODE_COLOR(n.type)+'60';ctx.lineWidth=1;ctx.setLineDash([3,3]);ctx.stroke();ctx.setLineDash([]);
+    }
+
+    ctx.beginPath();ctx.arc(s.x,s.y,r,0,Math.PI*2);
+    ctx.strokeStyle=NODE_COLOR(n.type);ctx.lineWidth=isSel?2.5:1.5;ctx.stroke();
+    const g2=ctx.createRadialGradient(s.x-r*0.3,s.y-r*0.3,0,s.x,s.y,r);
+    g2.addColorStop(0,NODE_COLOR(n.type)+'55');g2.addColorStop(1,NODE_COLOR(n.type)+'14');
+    ctx.beginPath();ctx.arc(s.x,s.y,r,0,Math.PI*2);ctx.fillStyle=g2;ctx.fill();
+
+    const icon=n.type==='Event'?'◆':n.type==='Character'?'◉':'⬡';
+    ctx.fillStyle=NODE_COLOR(n.type);ctx.font=`${Math.max(9,r*0.52)}px Space Mono`;
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(icon,s.x,s.y);
+
+    if(vp.scale>0.38){
+      const lines=n.label.split('\n'),fs=Math.max(7,Math.min(11,r*0.4));
+      ctx.font=`${fs}px Space Mono`;
+      ctx.fillStyle=isSel?'#fff':(alpha<0.4?'#333':'#bbb');
+      ctx.textAlign='center';ctx.textBaseline='top';
+      lines.forEach((ln,i)=>ctx.fillText(ln,s.x,s.y+r+4+i*(fs+2)));
+    }
+    ctx.restore();
+  });
+}
+
+/* ══════════════════════════════════════════
+   CHALLENGE / GAME MODE
+══════════════════════════════════════════ */
+function toggleChallenge(){
+  if(game.active){ exitChallenge(); return; }
+  startChallenge();
+}
+
+function startChallenge(){
+  // Find edges with meaningful descriptions (not CONTEMPORARY_OF / PART_OF)
+  const pool = currentEdges.filter(e=>
+    e.type!=='CONTEMPORARY_OF' && e.type!=='PART_OF' && e.desc && e.desc.length>20
+  );
+  if(pool.length<4){ alert('Era insuficiente para el desafío. Necesita al menos 4 relaciones con descripción.'); return; }
+
+  game.active  = true;
+  game.score   = 0;
+  game.streak  = 0;
+  game.round   = 0;
+  game.answered= false;
+
+  // Show game panel
+  document.getElementById('panel').style.display      = 'none';
+  document.getElementById('game-panel').classList.add('visible');
+  document.getElementById('btn-challenge').classList.add('active');
+  document.getElementById('canvas-wrapper').classList.add('challenge-mode');
+  document.getElementById('legend-bar').classList.add('dimmed');
+
+  // Disable other buttons
+  ['btn-all','btn-causal','btn-cross'].forEach(id=>document.getElementById(id).setAttribute('disabled',''));
+
+  updateGameUI();
+  nextRound();
+}
+
+function exitChallenge(){
+  game.active       = false;
+  game.pulseActive  = false;
+  game.pulseCorrect = false;
+
+  document.getElementById('panel').style.display      = '';
+  document.getElementById('game-panel').classList.remove('visible');
+  document.getElementById('btn-challenge').classList.remove('active');
+  document.getElementById('canvas-wrapper').classList.remove('challenge-mode');
+  document.getElementById('legend-bar').classList.remove('dimmed');
+  ['btn-all','btn-causal','btn-cross'].forEach(id=>document.getElementById(id).removeAttribute('disabled'));
+
+  // Reset node highlights
+  currentNodes.forEach(n=>n._gameHighlight=false);
+  game.fromNode=null; game.toNode=null; game.edge=null;
+  selected=null; resetDetail();
+}
+
+function nextRound(){
+  game.answered = false;
+  game.round++;
+
+  // Pick a random MEANINGFUL edge
+  const pool = currentEdges.filter(e=>
+    e.type!=='CONTEMPORARY_OF'&&e.type!=='PART_OF'&&e.desc&&e.desc.length>20
+  );
+  game.edge     = pool[Math.floor(Math.random()*pool.length)];
+  game.fromNode = nodeById[game.edge.from];
+  game.toNode   = nodeById[game.edge.to];
+
+  // Build distractors: 3 wrong answers from OTHER edges of the same era
+  const others = currentEdges.filter(e=>
+    e.id!==game.edge.id && e.desc && e.desc.length>20 &&
+    e.type!=='CONTEMPORARY_OF' && e.type!=='PART_OF'
+  );
+  shuffle(others);
+  const distractors = others.slice(0,3).map(e=>e.desc);
+  if(distractors.length<3){
+    // fallback: reuse with slight paraphrase indicator
+    while(distractors.length<3) distractors.push(others[0]?.desc||'Relación de contexto geopolítico sin causalidad directa.');
+  }
+
+  // Build options: insert correct answer at random position
+  const correct = game.edge.desc;
+  const options = [...distractors]; options.splice(Math.floor(Math.random()*4),0,correct);
+
+  renderChallenge(options, correct);
+  updateGameUI();
+}
+
+function renderChallenge(options, correct){
+  const fn = game.fromNode, tn = game.toNode;
+  const chipClass = n => `gp-node-chip chip-${n.type}`;
+
+  const html = `
+    <div class="gp-nodes-row">
+      <div class="${chipClass(fn)}">${fn.label.replace(/\n/g,' ')}</div>
+      <div class="gp-connector" id="gp-connector">—?—</div>
+      <div class="${chipClass(tn)}">${tn.label.replace(/\n/g,' ')}</div>
+    </div>
+    <div class="gp-question">¿Cuál es el hilo invisible que conecta estos dos hitos?</div>
+    <div class="gp-options" id="gp-options">
+      ${options.map((opt,i)=>`
+        <button class="gp-option" data-correct="${opt===correct}" onclick="handleAnswer(this,'${opt===correct}','${escHtml(opt)}','${escHtml(correct)}','${game.edge.type}')">
+          <span class="gp-opt-icon"></span>${escHtml(opt)}
+        </button>`).join('')}
+    </div>
+    <div class="gp-feedback" id="gp-feedback"></div>
+    <div class="gp-actions" id="gp-actions" style="display:none">
+      <button class="gp-btn primary" onclick="nextRound()">SIGUIENTE →</button>
+      <button class="gp-btn" onclick="exitChallenge()">SALIR DEL DESAFÍO</button>
+    </div>`;
+  document.getElementById('gp-body').innerHTML = html;
+}
+
+function handleAnswer(btn, isCorrectStr, chosen, correct, relType){
+  if(game.answered) return;
+  game.answered    = true;
+  const isCorrect  = isCorrectStr==='true';
+
+  // Disable all options
+  document.querySelectorAll('.gp-option').forEach(b=>{
+    b.disabled=true;
+    if(b.dataset.correct==='true') b.classList.add('correct');
+    else if(b===btn && !isCorrect) b.classList.add('wrong');
+  });
+
+  if(isCorrect){
+    game.score  += 100 + game.streak*20;
+    game.streak  = Math.min(game.streak+1, 3);
+    game.pulseCorrect = true;
+    renderFeedback(true, correct, relType);
+  } else {
+    game.streak  = 0;
+    game.pulseCorrect = false;
+    renderFeedback(false, correct, relType);
+  }
+
+  // Show connector glyph
+  const conn = document.getElementById('gp-connector');
+  if(conn){
+    conn.classList.add('glowing');
+    conn.textContent = isCorrect ? '—✓—' : '—✗—';
+  }
+
+  updateGameUI();
+  document.getElementById('gp-actions').style.display='flex';
+}
+
+function renderFeedback(correct, desc, relType){
+  const fb = document.getElementById('gp-feedback');
+  fb.style.display = 'block';
+  fb.className     = correct ? 'gp-feedback' : 'gp-feedback wrong-fb';
+  fb.innerHTML     = `
+    <div class="gp-fb-label ${correct?'ok':'fail'}">${correct?'✓ CORRECTO — EL ARCHIVISTA CONFIRMA':'✗ INCORRECTO — EL ARCHIVISTA REVELA'}</div>
+    <div class="gp-fb-text">${escHtml(desc)}</div>
+    <div class="gp-fb-rel">TIPO DE RELACIÓN: ${relType}</div>`;
+}
+
+function updateGameUI(){
+  document.getElementById('gp-score').textContent = game.score;
+  document.getElementById('gp-round').textContent = game.round;
+  for(let i=0;i<3;i++){
+    const pip=document.getElementById('sp'+i);
+    if(pip) pip.classList.toggle('lit', i<game.streak);
+  }
+}
+
+/* ══════════════════════════════════════════
+   INTERACTIONS
+══════════════════════════════════════════ */
+wrapper.addEventListener('mousedown', e=>{
+  if(e.target!==canvas) return;
+  if(game.active){ panDragging=true; didPan=false; panStart={x:e.clientX-vp.x,y:e.clientY-vp.y}; wrapper.classList.add('grabbing'); return; }
+  const rect=wrapper.getBoundingClientRect();
+  const world=stw(e.clientX-rect.left,e.clientY-rect.top);
+  const hit=hitTest(world.x,world.y);
+  if(hit&&e.shiftKey){
+    hit.pinned=!hit.pinned; hit.fx=hit.pinned?hit.x:null; hit.fy=hit.pinned?hit.y:null;
+    nodeDragging=hit; nodeDragOffset={x:world.x-hit.x,y:world.y-hit.y};
+    wrapper.classList.add('grabbing'); return;
+  }
+  if(hit){
+    hit.fx=hit.x; hit.fy=hit.y; simulation?.alphaTarget(0.15).restart();
+    nodeDragging=hit; nodeDragOffset={x:world.x-hit.x,y:world.y-hit.y};
+    wrapper.classList.add('grabbing'); return;
+  }
+  panDragging=true; didPan=false; panStart={x:e.clientX-vp.x,y:e.clientY-vp.y}; wrapper.classList.add('grabbing');
+});
+
+wrapper.addEventListener('mousemove', e=>{
+  const rect=wrapper.getBoundingClientRect();
+  const wx=e.clientX-rect.left,wy=e.clientY-rect.top;
+  const world=stw(wx,wy);
+  if(nodeDragging){
+    const nx=world.x-nodeDragOffset.x,ny=world.y-nodeDragOffset.y;
+    nodeDragging.x=nx;nodeDragging.y=ny;nodeDragging.fx=nx;nodeDragging.fy=ny; return;
+  }
+  if(panDragging){
+    const nvx=e.clientX-panStart.x,nvy=e.clientY-panStart.y;
+    if(Math.abs(nvx-vp.x)>2||Math.abs(nvy-vp.y)>2) didPan=true;
+    vp.x=nvx;vp.y=nvy; return;
+  }
+  const hit=hitTest(world.x,world.y);
+  if(hit){
+    document.getElementById('tooltip').style.cssText=`display:block;left:${wx+16}px;top:${wy-10}px`;
+    document.getElementById('tooltip').innerHTML=`<strong>${hit.label.replace(/\n/g,' ')}</strong><small>${hit.type} · ${hit.date}</small>`;
+    wrapper.style.cursor='pointer';
+  } else {
+    document.getElementById('tooltip').style.display='none';
+    wrapper.style.cursor='';
+  }
+});
+
+wrapper.addEventListener('mouseup', e=>{
+  if(nodeDragging){ if(!nodeDragging.pinned){nodeDragging.fx=null;nodeDragging.fy=null;} simulation?.alphaTarget(0).restart(); nodeDragging=null; wrapper.classList.remove('grabbing'); return; }
+  wrapper.classList.remove('grabbing');
+  if(panDragging){ panDragging=false; return; }
+  if(!didPan && !game.active){
+    const rect=wrapper.getBoundingClientRect();
+    const world=stw(e.clientX-rect.left,e.clientY-rect.top);
+    const hit=hitTest(world.x,world.y);
+    if(hit){selected=hit;showDetail(hit);}else{selected=null;resetDetail();}
+  }
+  didPan=false;
+});
+
+wrapper.addEventListener('mouseleave',()=>{
+  if(nodeDragging&&!nodeDragging.pinned){nodeDragging.fx=null;nodeDragging.fy=null;}
+  nodeDragging=null;panDragging=false;wrapper.classList.remove('grabbing');
+  document.getElementById('tooltip').style.display='none';
+});
+
+wrapper.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const f=e.deltaY<0?1.1:0.91;
+  const rect=wrapper.getBoundingClientRect();
+  const mx=e.clientX-rect.left,my=e.clientY-rect.top;
+  vp.x=mx-(mx-vp.x)*f;vp.y=my-(my-vp.y)*f;
+  vp.scale=Math.max(0.18,Math.min(4,vp.scale*f));
+},{passive:false});
+
+// touch
+let lastTouches=null;
+wrapper.addEventListener('touchstart',e=>{lastTouches=e.touches;},{passive:true});
+wrapper.addEventListener('touchmove',e=>{
+  e.preventDefault();
+  if(e.touches.length===2&&lastTouches?.length===2){
+    const d0=Math.hypot(lastTouches[0].clientX-lastTouches[1].clientX,lastTouches[0].clientY-lastTouches[1].clientY);
+    const d1=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+    const mx=(e.touches[0].clientX+e.touches[1].clientX)/2,my=(e.touches[0].clientY+e.touches[1].clientY)/2;
+    const rect=wrapper.getBoundingClientRect(),f=d1/d0;
+    vp.x=(mx-rect.left)-(mx-rect.left-vp.x)*f;vp.y=(my-rect.top)-(my-rect.top-vp.y)*f;
+    vp.scale=Math.max(0.18,Math.min(4,vp.scale*f));
+  } else if(e.touches.length===1&&lastTouches?.length===1){
+    vp.x+=e.touches[0].clientX-lastTouches[0].clientX;
+    vp.y+=e.touches[0].clientY-lastTouches[0].clientY;
+  }
+  lastTouches=e.touches;
+},{passive:false});
+
+/* ══════════════════════════════════════════
+   DETAIL PANEL
+══════════════════════════════════════════ */
+function resetDetail(){
+  document.getElementById('detail').innerHTML=`<div class="d-empty">Haz clic en un nodo<br>para explorar sus conexiones<small>SCROLL→ZOOM · DRAG→PAN · SHIFT+DRAG→PIN · ⚡→DESAFÍO</small></div>`;
+}
+function showDetail(node){
+  const allEdges=currentEdges.filter(e=>e.from===node.id||e.to===node.id);
+  const crossConn=crossActive?getCrossForNode(node.id):[];
+  let html=`
+    <div class="d-badge badge-${node.type}">${node.type.toUpperCase()}</div>
+    <div class="d-title">${node.label.replace(/\n/g,' ')}</div>
+    <div class="d-date">📅 ${node.date}</div>
+    <div class="d-loc">📍 ${node.location}</div>
+    <div class="d-desc">${node.desc}</div>
+    <div class="d-cats">${node.categories.map(c=>`<span class="cat-tag">${c}</span>`).join('')}</div>
+    <div class="score-row"><span>RELEVANCIA</span><div class="score-bar"><div class="score-fill" style="width:${node.score*10}%"></div></div><span>${node.score}/10</span></div>
+    <div class="pin-hint">${node.pinned?'📌 Anclado — Shift+Drag para desanclar':'Shift+Drag para anclar'}</div>`;
+  if(allEdges.length){
+    html+=`<div class="d-section"><div class="d-section-head">Relaciones (${allEdges.length})</div>`;
+    allEdges.forEach(e=>{
+      const oth=nodeById[e.from===node.id?e.to:e.from]; if(!oth) return;
+      const arrow=e.from===node.id?'→':'←', conf=e.conf?` [${Math.round(e.conf*100)}%]`:'';
+      html+=`<div class="rel-card" onclick="focusNode('${oth.id}')"><div class="rel-type">${e.type} ${arrow}${conf}</div><div class="rel-name">${oth.label.replace(/\n/g,' ')}</div><div class="rel-desc">${e.desc}</div></div>`;
+    });
+    html+='</div>';
+  }
+  if(crossConn.length){
+    html+=`<div class="d-section"><div class="d-section-head" style="color:#a97dd4">⟁ Cross-Era (${crossConn.length})</div>`;
+    crossConn.forEach(cx=>{
+      const src=cx.from===node.id,oLbl=src?cx.to_label:cx.from_label,oYear=src?(DB.eras[cx.era_to]?.year||cx.era_to):(DB.eras[cx.era_from]?.year||cx.era_from),arrow=src?'→':'←';
+      html+=`<div class="rel-card xera"><div class="rel-type xc">${cx.type} ${arrow} ${oYear}</div><div class="rel-name">${oLbl}</div><div class="rel-desc">${cx.desc}</div></div>`;
+    });
+    html+='</div>';
+  }
+  document.getElementById('detail').innerHTML=html;
+}
+window.focusNode=function(id){
+  const n=nodeById[id]; if(!n) return;
+  selected=n; showDetail(n);
+  vp.x=W/2-n.x*vp.scale; vp.y=H/2-n.y*vp.scale;
+  simulation?.alpha(0.1).restart();
+};
+
+/* ══════════════════════════════════════════
+   ERA SWITCH
+══════════════════════════════════════════ */
+function switchEra(key){
+  if(key===currentEraKey) return;
+  const veil=document.getElementById('era-veil');
+  document.getElementById('veil-text').textContent=DB.eras[key]?.year||'';
+  veil.classList.add('show');
+  setTimeout(()=>{ loadEra(key); veil.classList.remove('show'); },280);
+}
+
+/* ══════════════════════════════════════════
+   SEARCH
+══════════════════════════════════════════ */
+const SI=document.getElementById('search-input'), SR=document.getElementById('search-results');
+SI.addEventListener('input',()=>{
+  const q=SI.value.trim().toLowerCase(); if(!q||q.length<2){SR.style.display='none';return;}
+  const matches=currentNodes.filter(n=>
+    n.label.toLowerCase().includes(q)||(n.desc&&n.desc.toLowerCase().includes(q))||
+    n.type.toLowerCase().includes(q)||(n.categories||[]).some(c=>c.toLowerCase().includes(q))
+  ).slice(0,8);
+  if(!matches.length){SR.style.display='none';return;}
+  SR.innerHTML=matches.map(n=>`<div class="sr-item" onclick="searchSel('${n.id}')"><div class="sr-dot" style="background:${NODE_COLOR(n.type)}"></div><div><div class="sr-name">${n.label.replace(/\n/g,' ')}</div><div class="sr-type">${n.type} · ${n.date}</div></div></div>`).join('');
+  SR.style.display='block';
+});
+window.searchSel=id=>{SR.style.display='none';SI.value='';focusNode(id);};
+document.addEventListener('click',e=>{if(!document.getElementById('search-wrap').contains(e.target))SR.style.display='none';});
+SI.addEventListener('keydown',e=>{if(e.key==='Escape'){SR.style.display='none';SI.blur();}});
+
+/* ══════════════════════════════════════════
+   KEYBOARD SHORTCUTS
+══════════════════════════════════════════ */
+document.addEventListener('keydown',e=>{
+  if(document.activeElement===SI) return;
+  if(e.key==='r'||e.key==='R') resetView();
+  if(e.key==='c'||e.key==='C') setFilter(filterMode==='causal'?'all':'causal');
+  if(e.key==='x'||e.key==='X') toggleCrossEra();
+  if(e.key==='g'||e.key==='G') toggleChallenge();
+  if(e.key==='Escape'){ if(game.active){exitChallenge();} else {selected=null;resetDetail();} }
+  if(e.key==='/'){e.preventDefault();SI.focus();}
+});
+
+function resetView(){
+  if(game.active) return;
+  vp={x:0,y:0,scale:1}; selected=null; filterMode='all'; crossActive=false;
+  document.getElementById('btn-all').classList.add('active');
+  document.getElementById('btn-causal').classList.remove('active');
+  document.getElementById('btn-cross').classList.remove('active');
+  document.getElementById('cross-overlay').style.display='none';
+  currentNodes.forEach(n=>n._crossHighlight=false);
+  resetDetail(); simulation?.alpha(0.5).restart();
+}
+
+/* ══════════════════════════════════════════
+   UTILITIES
+══════════════════════════════════════════ */
+function shuffle(arr){ for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];} return arr; }
+function escHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+
+/* ══════════════════════════════════════════
+   RESIZE
+══════════════════════════════════════════ */
+window.addEventListener('resize',()=>{
+  resize();
+  if(simulation){
+    simulation.force('center',d3.forceCenter(W/2,H/2).strength(0.04));
+    simulation.force('x',d3.forceX(W/2).strength(0.018));
+    simulation.force('y',d3.forceY(H/2).strength(0.018));
+    simulation.alpha(0.3).restart();
+  }
+});
+
+/* ══════════════════════════════════════════
+   BOOT
+══════════════════════════════════════════ */
+boot();
+</script>
+</body>
+</html>
